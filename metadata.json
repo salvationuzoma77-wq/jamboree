@@ -1,0 +1,6 @@
+{
+  "name": "jamboree",
+  "description": "Oakridge High School events and activities hub for discovering sports, clubs, competitions, arts, and academic campus life.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

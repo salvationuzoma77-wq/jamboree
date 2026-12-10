@@ -1,0 +1,489 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Global Primitives
+    // -------------------------------------------------------------------------
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isEmailVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidEmailKey(key) {
+      return key is string && key.size() == 64 && key.matches('^[a-f0-9]{64}$');
+    }
+
+    function isBootstrappedAdmin() {
+      return isEmailVerified()
+        && request.auth.token.email == 'salvationuzoma77@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin()
+        || (isEmailVerified() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    // -------------------------------------------------------------------------
+    // Entity Validation Blueprints
+    // -------------------------------------------------------------------------
+    function isValidCategory(val) {
+      return val is string && val in ['Sports', 'Clubs', 'Competitions', 'Arts', 'Academic'];
+    }
+
+    function isValidEvent(data) {
+      return data.keys().hasAll([
+          'title', 'date', 'timeLabel', 'sortDate', 'location',
+          'category', 'shortDescription', 'fullDescription',
+          'organizer', 'imageKey', 'rsvpCount', 'visibility',
+          'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'title', 'date', 'timeLabel', 'sortDate', 'location',
+          'category', 'shortDescription', 'fullDescription',
+          'organizer', 'imageKey', 'rsvpCount', 'capacity', 'visibility',
+          'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && data.title is string && data.title.size() >= 3 && data.title.size() <= 100
+        && data.date is string && data.date.size() >= 3 && data.date.size() <= 40
+        && data.timeLabel is string && data.timeLabel.size() >= 2 && data.timeLabel.size() <= 30
+        && data.sortDate is string && data.sortDate.size() == 10 && data.sortDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && data.location is string && data.location.size() >= 2 && data.location.size() <= 80
+        && isValidCategory(data.category)
+        && data.shortDescription is string && data.shortDescription.size() >= 10 && data.shortDescription.size() <= 220
+        && data.fullDescription is string && data.fullDescription.size() >= 10 && data.fullDescription.size() <= 1200
+        && data.organizer is string && data.organizer.size() >= 2 && data.organizer.size() <= 80
+        && isValidCategory(data.imageKey)
+        && data.rsvpCount is int && data.rsvpCount >= 0 && data.rsvpCount <= 5000
+        && (!('capacity' in data) || (data.capacity is int && data.capacity >= 1 && data.capacity <= 5000 && data.rsvpCount <= data.capacity))
+        && data.visibility is string && data.visibility in ['public', 'draft']
+        && isValidId(data.createdBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRegisteredEmailLock(data, eventId) {
+      return data.keys().hasAll(['eventId', 'userId', 'createdAt'])
+        && data.keys().hasOnly(['eventId', 'userId', 'createdAt'])
+        && isValidId(data.eventId) && data.eventId == eventId
+        && isValidId(data.userId) && data.userId == request.auth.uid
+        && data.createdAt is timestamp;
+    }
+
+    function isValidUser(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'photoURL', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'email', 'photoURL', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid) && data.uid == userId && data.uid == request.auth.uid
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+        && data.photoURL is string && data.photoURL.size() <= 500
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRsvp(data, userId, eventId) {
+      return data.keys().hasAll([
+          'eventId', 'userId', 'studentName', 'studentEmail', 'emailKey', 'grade', 'status', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'eventId', 'userId', 'studentName', 'studentEmail', 'emailKey', 'grade', 'status', 'createdAt'
+        ])
+        && isValidId(data.eventId) && data.eventId == eventId
+        && isValidId(data.userId) && data.userId == userId && data.userId == request.auth.uid
+        && data.studentName is string && data.studentName.size() >= 2 && data.studentName.size() <= 80
+        && data.studentEmail is string && data.studentEmail.size() >= 5 && data.studentEmail.size() <= 160
+        && data.studentEmail.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]{2,}$')
+        && isValidEmailKey(data.emailKey)
+        && data.grade is string && data.grade in ['9th Grade', '10th Grade', '11th Grade', '12th Grade']
+        && data.status is string && data.status in ['registered', 'going']
+        && data.createdAt is timestamp;
+    }
+
+    function isValidEventAttendee(data, eventId, userId) {
+      return data.keys().hasAll([
+          'eventId', 'userId', 'studentName', 'studentEmail', 'emailKey', 'grade', 'status', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'eventId', 'userId', 'studentName', 'studentEmail', 'emailKey', 'grade', 'status', 'createdAt'
+        ])
+        && isValidId(data.eventId) && data.eventId == eventId
+        && isValidId(data.userId) && data.userId == userId
+        && data.studentName is string && data.studentName.size() >= 2 && data.studentName.size() <= 80
+        && data.studentEmail is string && data.studentEmail.size() >= 5 && data.studentEmail.size() <= 160
+        && data.studentEmail.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]{2,}$')
+        && isValidEmailKey(data.emailKey)
+        && data.grade is string && data.grade in ['9th Grade', '10th Grade', '11th Grade', '12th Grade']
+        && data.status is string && data.status in ['registered', 'going']
+        && data.createdAt is timestamp;
+    }
+
+    function isValidSavedEvent(data, userId, eventId) {
+      return data.keys().hasAll(['eventId', 'userId', 'createdAt'])
+        && data.keys().hasOnly(['eventId', 'userId', 'createdAt'])
+        && isValidId(data.eventId) && data.eventId == eventId
+        && isValidId(data.userId) && data.userId == userId && data.userId == request.auth.uid
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAdmin(data) {
+      return data.keys().hasAll(['email', 'addedBy', 'createdAt'])
+        && data.keys().hasOnly(['email', 'addedBy', 'createdAt'])
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+        && isValidId(data.addedBy) && data.addedBy == request.auth.uid
+        && data.createdAt is timestamp;
+    }
+
+    function isValidMetaSeed(data) {
+      return data.keys().hasAll(['seeded', 'eventCount', 'seededBy', 'seededAt'])
+        && data.keys().hasOnly(['seeded', 'eventCount', 'seededBy', 'seededAt'])
+        && data.seeded is bool
+        && data.eventCount is int && data.eventCount >= 0 && data.eventCount <= 50
+        && isValidId(data.seededBy) && data.seededBy == request.auth.uid
+        && data.seededAt is timestamp;
+    }
+
+    function isValidInboxAlert(data, userId) {
+      return data.keys().hasAll([
+          'eventId', 'userId', 'eventTitle', 'eventDate', 'timeLabel',
+          'location', 'category', 'organizer', 'studentName', 'recipientEmail',
+          'grade', 'emailSent', 'calendarSynced', 'calendarEventId',
+          'calendarHtmlLink', 'read', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'eventId', 'userId', 'eventTitle', 'eventDate', 'timeLabel',
+          'location', 'category', 'organizer', 'studentName', 'recipientEmail',
+          'grade', 'emailSent', 'calendarSynced', 'calendarEventId',
+          'calendarHtmlLink', 'read', 'createdAt'
+        ])
+        && isValidId(data.eventId)
+        && isValidId(data.userId) && data.userId == userId && data.userId == request.auth.uid
+        && data.eventTitle is string && data.eventTitle.size() >= 3 && data.eventTitle.size() <= 100
+        && data.eventDate is string && data.eventDate.size() >= 3 && data.eventDate.size() <= 40
+        && data.timeLabel is string && data.timeLabel.size() >= 2 && data.timeLabel.size() <= 30
+        && data.location is string && data.location.size() >= 2 && data.location.size() <= 80
+        && isValidCategory(data.category)
+        && data.organizer is string && data.organizer.size() >= 2 && data.organizer.size() <= 80
+        && data.studentName is string && data.studentName.size() >= 2 && data.studentName.size() <= 80
+        && data.recipientEmail is string && data.recipientEmail.size() >= 5 && data.recipientEmail.size() <= 160
+        && data.recipientEmail.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]{2,}$')
+        && data.grade is string && data.grade in ['9th Grade', '10th Grade', '11th Grade', '12th Grade']
+        && data.emailSent is bool
+        && data.calendarSynced is bool
+        && data.calendarEventId is string && data.calendarEventId.size() <= 160
+        && data.calendarHtmlLink is string && data.calendarHtmlLink.size() <= 500
+        && data.read is bool
+        && data.createdAt is timestamp;
+    }
+
+    // -------------------------------------------------------------------------
+    // Collection Rules
+    // -------------------------------------------------------------------------
+
+    // Startup connection validation document
+    match /test/{docId} {
+      allow get: if docId == 'connection';
+      allow list, create, update, delete: if false;
+    }
+
+    // Public Campus Events Catalog
+    match /events/{eventId} {
+      allow get: if isValidId(eventId) && (resource == null || existing().visibility == 'public' || isAdmin());
+      allow list: if existing().visibility == 'public' || isAdmin();
+
+      allow create: if isAdmin()
+        && isValidId(eventId)
+        && 'capacity' in incoming()
+        && isValidEvent(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isSignedIn()
+        && isValidId(eventId)
+        && isValidEvent(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Tier 1: Admin edits event content and capacity
+          (
+            isAdmin()
+            && 'capacity' in incoming()
+            && incoming().capacity >= existing().rsvpCount
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'title', 'date', 'timeLabel', 'sortDate', 'location',
+              'category', 'shortDescription', 'fullDescription',
+              'organizer', 'imageKey', 'capacity', 'visibility', 'updatedAt'
+            ])
+          )
+          ||
+          // Tier 1b: Admin backfills capacity on existing events
+          (
+            isAdmin()
+            && 'capacity' in incoming()
+            && incoming().capacity >= existing().rsvpCount
+            && incoming().diff(existing()).affectedKeys().hasOnly(['capacity', 'updatedAt'])
+          )
+          ||
+          // Tier 1c: Admin atomically decrements RSVP count when removing an attendee
+          (
+            isAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly(['rsvpCount', 'updatedAt'])
+            && existing().rsvpCount >= 1
+            && incoming().rsvpCount == existing().rsvpCount - 1
+          )
+          ||
+          // Tier 2: Verified student atomically increments RSVP count when creating RSVP doc & email lock
+          (
+            isEmailVerified()
+            && existing().visibility == 'public'
+            && (!('capacity' in existing()) || existing().rsvpCount < existing().capacity)
+            && incoming().diff(existing()).affectedKeys().hasOnly(['rsvpCount', 'updatedAt'])
+            && incoming().rsvpCount == existing().rsvpCount + 1
+            && !exists(/databases/$(database)/documents/users/$(request.auth.uid)/rsvps/$(eventId))
+            && existsAfter(/databases/$(database)/documents/users/$(request.auth.uid)/rsvps/$(eventId))
+          )
+          ||
+          // Tier 2: Verified student atomically decrements RSVP count when deleting RSVP doc
+          (
+            isEmailVerified()
+            && existing().visibility == 'public'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['rsvpCount', 'updatedAt'])
+            && existing().rsvpCount >= 1
+            && incoming().rsvpCount == existing().rsvpCount - 1
+            && exists(/databases/$(database)/documents/users/$(request.auth.uid)/rsvps/$(eventId))
+            && !existsAfter(/databases/$(database)/documents/users/$(request.auth.uid)/rsvps/$(eventId))
+          )
+        );
+
+      allow delete: if isAdmin() && isValidId(eventId);
+
+      // Unique per-event hashed email lock (non-PII, no list enumeration)
+      match /registeredEmails/{emailKey} {
+        allow get: if isSignedIn() && isValidId(eventId) && isValidEmailKey(emailKey);
+        allow list: if false;
+
+        allow create: if isEmailVerified()
+          && isValidId(eventId)
+          && isValidEmailKey(emailKey)
+          && isValidRegisteredEmailLock(incoming(), eventId)
+          && incoming().createdAt == request.time
+          && !exists(/databases/$(database)/documents/events/$(eventId)/registeredEmails/$(emailKey))
+          && exists(/databases/$(database)/documents/events/$(eventId))
+          && getAfter(/databases/$(database)/documents/events/$(eventId)).data.rsvpCount
+             == get(/databases/$(database)/documents/events/$(eventId)).data.rsvpCount + 1;
+
+        allow update: if false;
+
+        allow delete: if isEmailVerified()
+          && isValidId(eventId)
+          && isValidEmailKey(emailKey)
+          && (existing().userId == request.auth.uid || isAdmin())
+          && (
+            !exists(/databases/$(database)/documents/events/$(eventId))
+            || !existsAfter(/databases/$(database)/documents/users/$(existing().userId)/rsvps/$(eventId))
+          );
+      }
+
+      // Event Attendee Roster (PII strictly isolated to admin or owning student)
+      match /attendees/{userId} {
+        allow get: if isValidId(eventId) && isValidId(userId) && (isOwner(userId) || isAdmin());
+        allow list: if isAdmin();
+
+        allow create: if isValidId(eventId)
+          && isValidId(userId)
+          && isValidEventAttendee(incoming(), eventId, userId)
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/events/$(eventId))
+          && (
+            (
+              isEmailVerified()
+              && isOwner(userId)
+              && getAfter(/databases/$(database)/documents/events/$(eventId)).data.rsvpCount
+                 == get(/databases/$(database)/documents/events/$(eventId)).data.rsvpCount + 1
+              && existsAfter(/databases/$(database)/documents/users/$(userId)/rsvps/$(eventId))
+            )
+            ||
+            (
+              isAdmin()
+              && exists(/databases/$(database)/documents/users/$(userId)/rsvps/$(eventId))
+            )
+          );
+
+        allow update: if false;
+
+        allow delete: if isValidId(eventId)
+          && isValidId(userId)
+          && ((isEmailVerified() && isOwner(userId)) || isAdmin())
+          && (
+            !exists(/databases/$(database)/documents/events/$(eventId))
+            || getAfter(/databases/$(database)/documents/events/$(eventId)).data.rsvpCount
+               == get(/databases/$(database)/documents/events/$(eventId)).data.rsvpCount - 1
+          );
+      }
+    }
+
+    // Private User Profiles & Personal Event Subcollections
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin() || (isSignedIn() && existing().uid == request.auth.uid);
+
+      allow create: if isEmailVerified()
+        && isOwner(userId)
+        && isValidId(userId)
+        && isValidUser(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isEmailVerified()
+        && isOwner(userId)
+        && isValidId(userId)
+        && isValidUser(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'photoURL', 'updatedAt']);
+
+      allow delete: if isAdmin() && isValidId(userId);
+
+      // Student RSVPs (Atomically paired with parent event rsvpCount & email lock)
+      match /rsvps/{eventId} {
+        allow get: if isValidId(userId) && isValidId(eventId) && (isOwner(userId) || isAdmin());
+        allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+
+        allow create: if isEmailVerified()
+          && isOwner(userId)
+          && isValidId(userId)
+          && isValidId(eventId)
+          && isValidRsvp(incoming(), userId, eventId)
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/events/$(eventId))
+          && getAfter(/databases/$(database)/documents/events/$(eventId)).data.rsvpCount
+             == get(/databases/$(database)/documents/events/$(eventId)).data.rsvpCount + 1
+          && existsAfter(/databases/$(database)/documents/events/$(eventId)/registeredEmails/$(incoming().emailKey))
+          && getAfter(/databases/$(database)/documents/events/$(eventId)/registeredEmails/$(incoming().emailKey)).data.userId == userId;
+
+        allow update: if false;
+
+        allow delete: if ((isEmailVerified() && isOwner(userId)) || isAdmin())
+          && isValidId(userId)
+          && isValidId(eventId)
+          && (
+            !exists(/databases/$(database)/documents/events/$(eventId))
+            || getAfter(/databases/$(database)/documents/events/$(eventId)).data.rsvpCount
+               == get(/databases/$(database)/documents/events/$(eventId)).data.rsvpCount - 1
+          );
+      }
+
+      // Student Bookmarked / Saved Events
+      match /savedEvents/{eventId} {
+        allow get: if isValidId(userId) && isValidId(eventId) && (isOwner(userId) || isAdmin());
+        allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+
+        allow create: if isEmailVerified()
+          && isOwner(userId)
+          && isValidId(userId)
+          && isValidId(eventId)
+          && isValidSavedEvent(incoming(), userId, eventId)
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/events/$(eventId));
+
+        allow update: if false;
+
+        allow delete: if isEmailVerified()
+          && isOwner(userId)
+          && isValidId(userId)
+          && isValidId(eventId);
+      }
+
+      // Student In-App Event Registration Inbox Alerts
+      match /inbox/{alertId} {
+        allow get: if isValidId(userId) && isValidId(alertId) && (isOwner(userId) || isAdmin());
+        allow list: if isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+
+        allow create: if isEmailVerified()
+          && isOwner(userId)
+          && isValidId(userId)
+          && isValidId(alertId)
+          && isValidInboxAlert(incoming(), userId)
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/events/$(incoming().eventId));
+
+        allow update: if isEmailVerified()
+          && isOwner(userId)
+          && isValidId(userId)
+          && isValidId(alertId)
+          && isValidInboxAlert(incoming(), userId)
+          && incoming().userId == existing().userId
+          && incoming().eventId == existing().eventId
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'read', 'emailSent', 'calendarSynced', 'calendarEventId', 'calendarHtmlLink'
+          ]);
+
+        allow delete: if isEmailVerified()
+          && isOwner(userId)
+          && isValidId(userId)
+          && isValidId(alertId);
+      }
+    }
+
+    // Administrator Allowlist
+    match /admins/{adminId} {
+      allow get: if isValidId(adminId) && (isOwner(adminId) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isAdmin()
+        && isValidId(adminId)
+        && isValidAdmin(incoming())
+        && incoming().createdAt == request.time;
+
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(adminId);
+    }
+
+    // One-time Seed Sentinel Metadata
+    match /meta/{metaId} {
+      allow get: if isSignedIn() && isValidId(metaId);
+      allow list: if isAdmin();
+
+      allow create: if isAdmin()
+        && metaId == 'campus_seed'
+        && isValidMetaSeed(incoming())
+        && incoming().seededAt == request.time;
+
+      allow update: if isAdmin()
+        && metaId == 'campus_seed'
+        && isValidMetaSeed(incoming())
+        && incoming().seededAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['seeded', 'eventCount', 'seededBy', 'seededAt']);
+
+      allow delete: if false;
+    }
+  }
+}

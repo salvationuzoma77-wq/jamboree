@@ -1,0 +1,561 @@
+{
+  "entities": {
+    "Event": {
+      "title": "Event",
+      "description": "A school event or campus activity at Oakridge High School.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 100,
+          "description": "Event headline shown on cards and detail views."
+        },
+        "date": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 40,
+          "description": "Human-readable event date label."
+        },
+        "timeLabel": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 30,
+          "description": "Human-readable event start time label."
+        },
+        "sortDate": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+          "description": "ISO YYYY-MM-DD date string for chronological sorting."
+        },
+        "location": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80,
+          "description": "Campus venue or room location."
+        },
+        "category": {
+          "type": "string",
+          "enum": ["Sports", "Clubs", "Competitions", "Arts", "Academic"],
+          "description": "Activity category."
+        },
+        "shortDescription": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 220,
+          "description": "Concise summary displayed on event cards."
+        },
+        "fullDescription": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 1200,
+          "description": "Full event details displayed in the event modal."
+        },
+        "organizer": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80,
+          "description": "Sponsoring club, coach, or department."
+        },
+        "imageKey": {
+          "type": "string",
+          "enum": ["Sports", "Clubs", "Competitions", "Arts", "Academic"],
+          "description": "Visual theme key mapping to generated campus imagery."
+        },
+        "rsvpCount": {
+          "type": "integer",
+          "description": "Total confirmed student registrations."
+        },
+        "capacity": {
+          "type": "integer",
+          "description": "Maximum number of students who can register for this event."
+        },
+        "visibility": {
+          "type": "string",
+          "enum": ["public", "draft"],
+          "description": "Publication visibility state."
+        },
+        "createdBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the administrator who created the event."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp."
+        }
+      },
+      "required": [
+        "title",
+        "date",
+        "timeLabel",
+        "sortDate",
+        "location",
+        "category",
+        "shortDescription",
+        "fullDescription",
+        "organizer",
+        "imageKey",
+        "rsvpCount",
+        "capacity",
+        "visibility",
+        "createdBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated Oakridge High student or staff profile.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth user UID."
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "User display name from Google profile."
+        },
+        "email": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 160,
+          "description": "User email address (PII)."
+        },
+        "photoURL": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 500,
+          "description": "Profile avatar URL."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Profile creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Profile update timestamp."
+        }
+      },
+      "required": ["uid", "displayName", "email", "photoURL", "createdAt", "updatedAt"]
+    },
+    "EventRsvp": {
+      "title": "EventRsvp",
+      "description": "A student's confirmed registration for a campus event.",
+      "type": "object",
+      "properties": {
+        "eventId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Target event document ID."
+        },
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Student UID."
+        },
+        "studentName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80,
+          "description": "Student full name entered on the registration form."
+        },
+        "studentEmail": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 160,
+          "pattern": "^[^\\s@]+@[^\\s@]+\\.[^\\s@]{2,}$",
+          "description": "Student email address entered on the registration form."
+        },
+        "emailKey": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[a-f0-9]{64}$",
+          "description": "SHA-256 hex digest of normalized lowercase student email for duplicate prevention."
+        },
+        "grade": {
+          "type": "string",
+          "enum": ["9th Grade", "10th Grade", "11th Grade", "12th Grade"],
+          "description": "High school grade level."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["registered", "going"],
+          "description": "Registration attendance state."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of registration."
+        }
+      },
+      "required": [
+        "eventId",
+        "userId",
+        "studentName",
+        "studentEmail",
+        "emailKey",
+        "grade",
+        "status",
+        "createdAt"
+      ]
+    },
+    "SavedEvent": {
+      "title": "SavedEvent",
+      "description": "A student's bookmarked campus event.",
+      "type": "object",
+      "properties": {
+        "eventId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Bookmarked event document ID."
+        },
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Student UID."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when saved."
+        }
+      },
+      "required": ["eventId", "userId", "createdAt"]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Authorized campus administrator record.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 160,
+          "description": "Admin email address."
+        },
+        "addedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the granting admin."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Grant timestamp."
+        }
+      },
+      "required": ["email", "addedBy", "createdAt"]
+    },
+    "SeedMeta": {
+      "title": "SeedMeta",
+      "description": "Sentinel metadata preventing duplicate sample event seeding.",
+      "type": "object",
+      "properties": {
+        "seeded": {
+          "type": "boolean",
+          "description": "Whether initial 8 sample events have been seeded."
+        },
+        "eventCount": {
+          "type": "integer",
+          "description": "Number of sample events seeded."
+        },
+        "seededBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of admin who triggered initial seeding."
+        },
+        "seededAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp of initial seed."
+        }
+      },
+      "required": ["seeded", "eventCount", "seededBy", "seededAt"]
+    },
+    "InboxAlert": {
+      "title": "InboxAlert",
+      "description": "In-app registration confirmation alert with email and calendar sync status.",
+      "type": "object",
+      "properties": {
+        "eventId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Target event document ID."
+        },
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Student UID."
+        },
+        "eventTitle": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 100,
+          "description": "Title of the registered event."
+        },
+        "eventDate": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 40,
+          "description": "Display date of the event."
+        },
+        "timeLabel": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 30,
+          "description": "Event start time label."
+        },
+        "location": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80,
+          "description": "Campus venue or room."
+        },
+        "category": {
+          "type": "string",
+          "enum": ["Sports", "Clubs", "Competitions", "Arts", "Academic"],
+          "description": "Event category."
+        },
+        "organizer": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80,
+          "description": "Sponsoring club or department."
+        },
+        "studentName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80,
+          "description": "Registered student name."
+        },
+        "recipientEmail": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 160,
+          "pattern": "^[^\\s@]+@[^\\s@]+\\.[^\\s@]{2,}$",
+          "description": "Email address where alert was delivered."
+        },
+        "grade": {
+          "type": "string",
+          "enum": ["9th Grade", "10th Grade", "11th Grade", "12th Grade"],
+          "description": "Student grade level."
+        },
+        "emailSent": {
+          "type": "boolean",
+          "description": "Whether Gmail confirmation alert was dispatched."
+        },
+        "calendarSynced": {
+          "type": "boolean",
+          "description": "Whether event reminder was added to Google Calendar."
+        },
+        "calendarEventId": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 160,
+          "description": "Created Google Calendar event ID."
+        },
+        "calendarHtmlLink": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 500,
+          "description": "Direct link to the Google Calendar event."
+        },
+        "read": {
+          "type": "boolean",
+          "description": "Whether the student has marked the alert read."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when alert was logged."
+        }
+      },
+      "required": [
+        "eventId",
+        "userId",
+        "eventTitle",
+        "eventDate",
+        "timeLabel",
+        "location",
+        "category",
+        "organizer",
+        "studentName",
+        "recipientEmail",
+        "grade",
+        "emailSent",
+        "calendarSynced",
+        "calendarEventId",
+        "calendarHtmlLink",
+        "read",
+        "createdAt"
+      ]
+    },
+    "RegisteredEmailLock": {
+      "title": "RegisteredEmailLock",
+      "description": "Non-PII hashed email lock preventing duplicate email registrations for the same event.",
+      "type": "object",
+      "properties": {
+        "eventId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Target event document ID."
+        },
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the registering student."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when email lock was created."
+        }
+      },
+      "required": ["eventId", "userId", "createdAt"]
+    },
+    "EventAttendee": {
+      "title": "EventAttendee",
+      "description": "Registered attendee roster entry stored under an event for organiser inspection and removal.",
+      "type": "object",
+      "properties": {
+        "eventId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Target event document ID."
+        },
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Registering student Firebase Auth UID."
+        },
+        "studentName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80,
+          "description": "Registered student full name."
+        },
+        "studentEmail": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 160,
+          "pattern": "^[^\\s@]+@[^\\s@]+\\.[^\\s@]{2,}$",
+          "description": "Registered student email address."
+        },
+        "emailKey": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[a-f0-9]{64}$",
+          "description": "SHA-256 hex digest of normalized lowercase student email."
+        },
+        "grade": {
+          "type": "string",
+          "enum": ["9th Grade", "10th Grade", "11th Grade", "12th Grade"],
+          "description": "High school grade level."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["registered", "going"],
+          "description": "Registration attendance state."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when attendee entry was created."
+        }
+      },
+      "required": [
+        "eventId",
+        "userId",
+        "studentName",
+        "studentEmail",
+        "emailKey",
+        "grade",
+        "status",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/events/{eventId}": {
+      "schema": { "$ref": "#/entities/Event" },
+      "description": "Public campus events catalog managed by admins with atomic RSVP count and capacity bounds."
+    },
+    "/events/{eventId}/registeredEmails/{emailKey}": {
+      "schema": { "$ref": "#/entities/RegisteredEmailLock" },
+      "description": "Unique SHA-256 email locks enforcing one registration per email per event."
+    },
+    "/events/{eventId}/attendees/{userId}": {
+      "schema": { "$ref": "#/entities/EventAttendee" },
+      "description": "Admin-isolated attendee roster mirrored with user RSVPs for organiser view and atomic attendee removal."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private authenticated user profiles isolated per owner."
+    },
+    "/users/{userId}/rsvps/{eventId}": {
+      "schema": { "$ref": "#/entities/EventRsvp" },
+      "description": "Student RSVPs linked atomically to parent event rsvpCount."
+    },
+    "/users/{userId}/savedEvents/{eventId}": {
+      "schema": { "$ref": "#/entities/SavedEvent" },
+      "description": "Student bookmarked events."
+    },
+    "/users/{userId}/inbox/{alertId}": {
+      "schema": { "$ref": "#/entities/InboxAlert" },
+      "description": "Private in-app confirmation inbox alerts for registered events."
+    },
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Campus administrator allowlist."
+    },
+    "/meta/{metaId}": {
+      "schema": { "$ref": "#/entities/SeedMeta" },
+      "description": "Application sentinel document for one-time sample event initialization."
+    }
+  }
+}
